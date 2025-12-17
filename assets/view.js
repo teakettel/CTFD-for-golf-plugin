@@ -82,11 +82,11 @@ CTFd._internal.challenge.render = null;
 
 CTFd._internal.challenge.postRender = function() {
     // This runs after the challenge modal is rendered
-    console.log("Multi Question Challenge postRender called");
+    console.log("Challenge postRender called");
     
     // Add a small delay to ensure DOM is ready
     setTimeout(function() {
-        initMultiQuestionInterface();
+        initGolfHoleInterface();
     }, 200);
 };
 
@@ -94,123 +94,86 @@ CTFd._internal.challenge.postRender = function() {
 var originalSubmit = CTFd._internal.challenge.submit;
 
 CTFd._internal.challenge.submit = function(preview) {
-    console.log("CTFd internal submit blocked for multi-question challenge");
-    // Completely block the internal submit to prevent double requests
+    console.log("CTFd internal submit blocked for custom challenge types");
+    // Block the internal submit to ensure plugin UI handles submissions
     return Promise.resolve({
         success: false,
         data: {
             status: "blocked",
-            message: __("Please use the multi-question interface to submit")
+            message: __("Please use the challenge interface to submit")
         }
     });
 };
 
 // Override the submit button behavior for multi-question challenges
 function overrideSubmitBehavior() {
-    console.log("Overriding submit behavior...");
-    
+    console.log("Overriding submit behavior for golf hole...");
+
     // Check if already overridden
-    if (CTFd.lib.$("#challenge-submit-multi").length > 0 || CTFd.lib.$("#challenge-submit").data('multi-question-override')) {
+    if (CTFd.lib.$("#challenge-submit-golf").length > 0 || CTFd.lib.$("#challenge-submit").data('golf-override')) {
         console.log("Submit behavior already overridden, skipping...");
         return;
     }
-    
-    // Completely replace the submit button to avoid any CTFd interference
+
+    // Replace the submit button safely
     var originalButton = CTFd.lib.$("#challenge-submit");
     var buttonHtml = originalButton[0].outerHTML;
-    
-    // Create a new button with the same styling but completely new element
     var newButton = CTFd.lib.$(buttonHtml);
-    newButton.attr('id', 'challenge-submit-multi');
-    newButton.removeAttr('x-on:click'); // Remove Alpine.js bindings
-    newButton.removeAttr('@click');     // Remove other framework bindings
-    
-    // Replace the original button
+    newButton.attr('id', 'challenge-submit-golf');
+    newButton.removeAttr('x-on:click');
+    newButton.removeAttr('@click');
     originalButton.replaceWith(newButton);
-    
-    // Remove ALL existing event handlers from multiple elements
-    CTFd.lib.$("#challenge-submit-multi").off();
+
+    // Remove interfering handlers
+    CTFd.lib.$("#challenge-submit-golf").off();
     CTFd.lib.$("#challenge-input").off();
     CTFd.lib.$("#challenge-window form").off();
     CTFd.lib.$("#challenge-window").off('submit');
     CTFd.lib.$("body").off('submit', '#challenge-window form');
-    CTFd.lib.$(document).off('click', '#challenge-submit, #challenge-submit-multi');
-    CTFd.lib.$(document).off('submit', '#challenge-window form');
-    
-    // Mark as overridden
-    CTFd.lib.$("#challenge-submit-multi").data('multi-question-override', true);
-    
-    // Prevent form submission entirely
-    CTFd.lib.$("#challenge-window form").on('submit.multi-question', function(e) {
+    CTFd.lib.$(document).off('click', '#challenge-submit, #challenge-submit-golf');
+
+    CTFd.lib.$("#challenge-submit-golf").data('golf-override', true);
+
+    // Prevent default form submit
+    CTFd.lib.$("#challenge-window form").on('submit.golf', function(e) {
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
-        console.log("Form submit blocked for multi-question challenge");
         return false;
     });
-    
-    // Also prevent any Alpine.js submission
-    CTFd.lib.$(document).on('click.multi-question', function(e) {
-        if (e.target && (e.target.id === 'challenge-submit' || e.target.closest('#challenge-submit'))) {
-            e.preventDefault();
-            e.stopPropagation();
-            e.stopImmediatePropagation();
-            console.log("Alpine.js submit blocked, redirecting to custom handler");
-            CTFd.lib.$("#challenge-submit-multi").trigger('click.multi-question');
-            return false;
-        }
-    });
-    
-    // Add our custom click handler
-    CTFd.lib.$("#challenge-submit-multi").on('click.multi-question', function(e) {
+
+    // Custom click handler for golf submission
+    CTFd.lib.$("#challenge-submit-golf").on('click.golf', function(e) {
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
-        
-        // Prevent rapid double-clicks
+
         if (CTFd.lib.$(this).data('submitting')) {
-            console.log("Already submitting, ignoring duplicate click");
             return;
         }
-        
-        console.log("Custom submit handler triggered");
-        
-        // Check if all questions are completed
-        var allCompleted = multiQuestionData.questions.every(q => q.solved);
-        if (allCompleted) {
-            showSimpleNotification(
-                __("Hint"),
-                __("All questions have been completed! Congratulations on finishing this challenge.")
-            );
-            return;
-        }
-        
+
         var challenge_id = parseInt(CTFd.lib.$("#challenge-id").val());
-        var submission = CTFd.lib.$("#challenge-input").val();
-        var question_num = CTFd.lib.$("#question-selector").val();
+        var strokesVal = CTFd.lib.$("#challenge-input").val();
 
-        console.log("Submit data:", { challenge_id, submission, question_num });
-
-        if (!question_num) {
-            showSimpleNotification(
-                __("Error"),
-                __("Please select a question")
-            );
+        if (typeof strokesVal === 'undefined' || strokesVal === null || strokesVal === '') {
+            showSimpleNotification(__("Error"), __("Please enter your strokes as an integer"));
             return;
         }
-        
-        // Disable submit button and mark as submitting
+        if (!/^[-+]?[0-9]+$/.test(strokesVal)) {
+            showSimpleNotification(__("Error"), __("Strokes must be an integer"));
+            return;
+        }
+
+        var strokes = parseInt(strokesVal, 10);
+
+        // Disable submit button
         CTFd.lib.$(this).prop('disabled', true);
-        CTFd.lib.$(this).addClass('disabled-button');
         CTFd.lib.$(this).data('submitting', true);
 
         var body = {
             challenge_id: challenge_id,
-            submission: submission,
-            question_num: question_num
+            strokes: strokes
         };
-
-        console.log("Sending request with body:", body);
 
         return CTFd.fetch('/api/v1/challenges/attempt', {
             method: 'POST',
@@ -221,62 +184,124 @@ function overrideSubmitBehavior() {
             },
             body: JSON.stringify(body)
         }).then(response => response.json()).then(function(response) {
-            console.log("Response received:", response);
-            
-            // Re-enable submit button
-            CTFd.lib.$("#challenge-submit-multi").prop('disabled', false);
-            CTFd.lib.$("#challenge-submit-multi").removeClass('disabled-button');
-            CTFd.lib.$("#challenge-submit-multi").data('submitting', false);
-            
-            if (response.status === 403) {
-                // User is not logged in or CTF is paused.
-                return response;
-            }
-            if (response.status === 429) {
-                // User was ratelimited but process response
-                return response;
-            }
-            
-            // Handle all responses with our custom handler
-            if (response.success && (response.data.status === "correct" || response.data.status === "partial")) {
-                // Mark question as solved
-                markQuestionAsSolved(question_num);
-                updateProgress();
-                // Clear input
-                CTFd.lib.$("#challenge-input").val('');
+            // Re-enable button
+            CTFd.lib.$("#challenge-submit-golf").prop('disabled', false);
+            CTFd.lib.$("#challenge-submit-golf").data('submitting', false);
 
-                // Re-enable button immediately on correct answer
-                CTFd.lib.$("#challenge-submit-multi").prop('disabled', false);
-                CTFd.lib.$("#challenge-submit-multi").removeClass('disabled-button');
-                CTFd.lib.$("#challenge-submit-multi").data('submitting', false);
+            // Show plugin-managed response
+            showGolfResponse(response.data || {});
 
-            } else {
-                // For incorrect answers or other errors, apply a cooldown
-                const cooldownSeconds = response.status === 429 ? 10 : 3; // Longer cooldown if rate-limited
-                applySubmitCooldown(cooldownSeconds);
-            }
-            
-            // Show result
-            showMultiQuestionResponse(response.data);
-            
             return response;
         }).catch(function(error) {
-            console.error("Submit error:", error);
-            // Re-enable submit button
-            CTFd.lib.$("#challenge-submit-multi").prop('disabled', false);
-            CTFd.lib.$("#challenge-submit-multi").removeClass('disabled-button');
-            CTFd.lib.$("#challenge-submit-multi").data('submitting', false);
+            console.error('Submit error:', error);
+            CTFd.lib.$("#challenge-submit-golf").prop('disabled', false);
+            CTFd.lib.$("#challenge-submit-golf").data('submitting', false);
             throw error;
         });
     });
-    
-    // Handle Enter key
-    CTFd.lib.$("#challenge-input").on('keyup.multi-question', function(e) {
+
+    // Submit on Enter
+    CTFd.lib.$("#challenge-input").on('keyup.golf', function(e) {
         if (e.keyCode === 13) {
             e.preventDefault();
-            CTFd.lib.$("#challenge-submit-multi").trigger('click.multi-question');
+            CTFd.lib.$("#challenge-submit-golf").trigger('click.golf');
         }
     });
+}
+
+// Initialize the golf hole UI inside the challenge modal
+function initGolfHoleInterface() {
+    console.log("Initializing golf hole interface...");
+
+    // Try to find challenge id
+    var challengeId = null;
+    var challengeIdInput = CTFd.lib.$("#challenge-id");
+    if (challengeIdInput.length > 0 && challengeIdInput.val()) {
+        challengeId = parseInt(challengeIdInput.val());
+    }
+    if (!challengeId) {
+        var dataId = CTFd.lib.$('[data-challenge-id]').attr('data-challenge-id');
+        if (dataId) {
+            challengeId = parseInt(dataId);
+        }
+    }
+
+    if (!challengeId) {
+        console.log("Challenge ID not found, skipping golf UI initialization");
+        return;
+    }
+
+    CTFd.fetch(`/api/v1/challenges/${challengeId}`, {
+        method: 'GET',
+        credentials: 'same-origin'
+    }).then(r => r.json()).then(data => {
+        if (!data.success || !data.data) {
+            return;
+        }
+        var challenge = data.data;
+        // Support storing par in challenges.value when present
+        var par = typeof challenge.par !== 'undefined' ? challenge.par : challenge.value;
+        if (typeof par === 'undefined' || par === null) {
+            // Not a golf hole, do nothing
+            return;
+        }
+
+        // Remove any existing multi-question container and build golf UI
+        CTFd.lib.$('.multi-question-container').remove();
+        var submitRow = CTFd.lib.$('.submit-row');
+        if (submitRow.length === 0) {
+            console.error('Submit row not found');
+            return;
+        }
+
+        var containerHtml = `
+            <div class="multi-question-container mb-3">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0">${__('Golf Hole Challenge')}</h5>
+                    </div>
+                    <div class="card-body">
+                        <p>${__('Par')}: <strong id="golf-par">${par}</strong></p>
+                        <div class="form-group">
+                            <label for="challenge-input">${__('Enter your strokes')}</label>
+                            <input id="challenge-input" class="form-control form-control-lg" placeholder="${__('Enter strokes (integer)')}">
+                        </div>
+                        <div id="multi-question-response-container"></div>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        submitRow.before(containerHtml);
+
+        // Set placeholder and wire up submit behavior
+        CTFd.lib.$('#challenge-input').attr('placeholder', __('Enter your stroke count (integer)'));
+        overrideSubmitBehavior();
+    }).catch(err => console.error('Error loading challenge data for golf UI:', err));
+}
+
+function showGolfResponse(data) {
+    var container = CTFd.lib.$('#multi-question-response-container');
+    if (container.length === 0) {
+        // fallback to simple notification
+        showSimpleNotification(__(data && data.title ? data.title : 'Result'), data && data.message ? data.message : '');
+        return;
+    }
+
+    var message = '';
+    if (data) {
+        if (typeof data.score !== 'undefined') {
+            message = `${__('Score')}: ${data.score}`;
+        } else if (typeof data.strokes !== 'undefined' && typeof data.par !== 'undefined') {
+            var score = data.strokes - data.par;
+            message = `${__('Score')}: ${score}`;
+        } else if (data.message) {
+            message = data.message;
+        }
+    }
+
+    container.html(`<div class="alert alert-info text-center">${message}</div>`);
+    setTimeout(function() { container.html(''); }, 5000);
 }
 
 // Multi-question specific functions

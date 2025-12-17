@@ -5,53 +5,9 @@ CTFd.plugin.run((_CTFd) => {
         CTFd.translations = {};
     }
     const __ = (str) => CTFd.translations[str] || str;
-    
-    let questionCount = 1;
-    
-    // Add question button
-    $('#add-question').click(function() {
-        questionCount++;
-        
-        const questionHtml = `
-            <div class="question-item border p-3 mb-3" data-question="${questionCount}">
-                <div class="form-group">
-                    <label>Question ${questionCount}</label>
-                    <textarea class="form-control question-text" name="question_${questionCount}" rows="3" placeholder="Enter question text" required></textarea>
-                </div>
-                <div class="form-group">
-                    <label>Flag ${questionCount}</label>
-                    <input type="text" class="form-control question-flag" name="flag_${questionCount}" placeholder="Enter flag" required>
-                </div>
-                <div class="form-group">
-                    <label>Points</label>
-                    <input type="number" class="form-control question-points" name="points_${questionCount}" value="100" min="1" required>
-                </div>
-            </div>
-        `;
-        
-        $('#questions-container').append(questionHtml);
-        
-        // Show remove button if more than 1 question
-        if (questionCount > 1) {
-            $('#remove-question').show();
-        }
-    });
-    
-    // Remove question button
-    $('#remove-question').click(function() {
-        if (questionCount > 1) {
-            $('.question-item').last().remove();
-            questionCount--;
-            
-            // Hide remove button if only 1 question left
-            if (questionCount <= 1) {
-                $('#remove-question').hide();
-            }
-        }
-    });
-    
+
     // Ensure challenge type is set correctly
-    $('#chaltype').val('subquestionchallenge');
+    $('#chaltype').val('golfholechallenge');
     
     // The form submission is completely overridden by this script.
     // We use a flag to prevent re-binding and multiple submissions.
@@ -83,12 +39,14 @@ CTFd.plugin.run((_CTFd) => {
             return;
         }
         
-        // Check if we have at least one question
-        const question1 = $('textarea[name="question_1"]').val();
-        const flag1 = $('input[name="flag_1"]').val();
-        
-        if (!question1 || !flag1) {
-            alert(__('Please fill out at least one question and its corresponding flag'));
+        // Validate par for golf hole challenges
+        const par = $('input[name="par"]').val();
+        if (typeof par === 'undefined' || par === null || par === '') {
+            alert(__('Please specify a par for the golf hole (integer)'));
+            return;
+        }
+        if (!/^[-+]?[0-9]+$/.test(par)) {
+            alert(__('Par must be an integer'));
             return;
         }
         
@@ -99,8 +57,10 @@ CTFd.plugin.run((_CTFd) => {
             data[key] = value;
         }
 
-        // Ensure the challenge type is set correctly
-        data['type'] = 'subquestionchallenge';
+    // Ensure the challenge type is set correctly and send par as integer
+    data['type'] = 'golfholechallenge';
+    // Prefer the explicit input value for par as integer
+    data['par'] = parseInt($('input[name="par"]').val(), 10);
         
         // Use CTFd.fetch to submit to the correct API endpoint
         _CTFd.fetch('/api/v1/challenges', {

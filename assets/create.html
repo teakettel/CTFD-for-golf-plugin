@@ -2,10 +2,7 @@
 
 {% block header %}
 <div class="alert alert-secondary" role="alert">
-	Sub Question Challenges are a type of challenge that allows you to create a challenge with multiple questions and flags.<br>
-	Each question is worth a certain number of points, and the challenge is considered solved when all questions are answered correctly.<br>
-	You can also set a maximum number of attempts for each question.<br>
-	By HITCON ReCTF Team.
+	Golf Hole Challenges are simple challenges that record a "par" (integer). Players submit their stroke counts; the recorded score is (strokes - par).
 </div>
 {% endblock %}
 
@@ -16,6 +13,7 @@
 </div>
 {% endblock %}
 
+// TODO: Only allow one attempt for golf hole challenges
 {% block max_attempts %}
 <div class="form-group">
 	<label for="max_attempts">Max Attempts</label>
@@ -24,30 +22,17 @@
 {% endblock %}
 
 {% block value %}
-<!-- Multi Question Section -->
+<!-- Golf Hole Section -->
 <div class="card">
 	<div class="card-header">
-		<h5 class="card-title">Questions & Flags</h5>
+		<h5 class="card-title">Golf Hole Settings</h5>
 	</div>
 	<div class="card-body">
-		<div id="questions-container">
-			<div class="question-item border p-3 mb-3" data-question="1">
-				<div class="form-group">
-					<label>Question 1</label>
-					<textarea class="form-control question-text" name="question_1" rows="3" placeholder="Enter question text" required></textarea>
-				</div>
-				<div class="form-group">
-					<label>Flag 1</label>
-					<input type="text" class="form-control question-flag" name="flag_1" placeholder="Enter flag" required>
-				</div>
-				<div class="form-group">
-					<label>Points</label>
-					<input type="number" class="form-control question-points" name="points_1" value="100" min="1" required>
-				</div>
-			</div>
+		<div class="form-group">
+			<label for="par">Par</label>
+			<input type="number" class="form-control" name="par" id="par" placeholder="Enter par (integer)" required>
+			<small class="form-text text-muted">Enter the par for this hole. The recorded score will be (strokes - par).</small>
 		</div>
-		<button type="button" class="btn btn-success" id="add-question">Add Question</button>
-		<button type="button" class="btn btn-danger" id="remove-question" style="display: none;">Remove Last Question</button>
 	</div>
 </div>
 {% endblock %}
@@ -63,5 +48,5 @@
 {% endblock %}
 
 {% block type %}
-<input type="hidden" value="multiquestionchallenge" name="type" id="chaltype">
+<input type="hidden" value="golfholechallenge" name="type" id="chaltype">
 {% endblock %} 
